@@ -11,6 +11,32 @@ const PROXY_HOSTS = [
   { host: 'www.poeprices.info', official: false },
 ]
 
+// `--proxy-server` is applied per session. The CORS proxy below and the renderer
+// both use the default session, while electron-updater creates its own partition,
+// so resolve each one separately and record what the network stack will actually do.
+export async function logEffectiveProxy (logger: Logger): Promise<void> {
+  const probes = [
+    ...PROXY_HOSTS.map(entry => entry.host),
+    'web.poecdn.com',
+    'github.com'
+  ]
+  const sessions: Array<[string, Electron.Session]> = [
+    ['default', session.defaultSession],
+    ['electron-updater', session.fromPartition('electron-updater', { cache: false })]
+  ]
+
+  for (const [name, ses] of sessions) {
+    for (const host of probes) {
+      try {
+        const resolved = await ses.resolveProxy(`https://${host}/`)
+        logger.write(`[proxy-check] ${name} ${host} -> ${resolved}`)
+      } catch (err) {
+        logger.write(`[proxy-check] ${name} ${host} -> failed: ${(err as Error).message}`)
+      }
+    }
+  }
+}
+
 export class HttpProxy {
   constructor (
     server: Server,
